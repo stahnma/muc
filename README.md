@@ -53,6 +53,56 @@ make test      # Run tests
 make fmt       # Format code
 ```
 
+### Nix
+
+The repository is a flake. It provides `muc-server` (Linux) and `muc-client`
+(Linux and Apple Silicon macOS) as packages, an overlay, and NixOS modules.
+
+```bash
+nix run github:stahnma/muc#muc-client       # try the client
+nix profile install github:stahnma/muc#muc-server
+```
+
+On NixOS, add the flake as an input and import the modules:
+
+```nix
+{
+  inputs.muc.url = "github:stahnma/muc";
+
+  outputs = { nixpkgs, muc, ... }: {
+    nixosConfigurations.myhost = nixpkgs.lib.nixosSystem {
+      system = "x86_64-linux";
+      modules = [
+        muc.nixosModules.default
+        {
+          # The server: dashboard on 8080, embedded NATS on 4222.
+          services.muc-server = {
+            enable = true;
+            openFirewall = true;
+            settings.remote_updates = false;   # any key from server/dist/config.yml
+          };
+
+          # The client: leave settings empty to use DNS/Consul discovery.
+          services.muc-client = {
+            enable = true;
+            settings.nats_url = "nats://muc-server.lan:4222"; # keys from client/dist/client.yml
+          };
+        }
+      ];
+    };
+  };
+}
+```
+
+`settings` is written to `/etc/muc/config.yml` or `/etc/muc/client.yml`. The
+server runs as a dynamic `muc` user with its database in `/var/lib/muc`.
+`nix flake check` builds both packages and runs a two-VM NixOS test in which a
+client checks in with a server.
+
+When you change a `go.mod`/`go.sum`, update `vendorHash` in `nix/muc-*.nix`.
+To get the new value, set it to `lib.fakeHash`, run `nix build .#muc-server`
+(or `.#muc-client`), and copy the hash from the error.
+
 ## Configuration
 
 ### Server Configuration
