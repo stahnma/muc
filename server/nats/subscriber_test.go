@@ -145,7 +145,7 @@ func TestCheckInKeepsTheLastUpdateRun(t *testing.T) {
 	}
 	store := newMemStore(previous)
 
-	checkInHandler(store)(msg(t, "systems.updates.smallboi", models.System{
+	checkInHandler(store, nil)(msg(t, "systems.updates.smallboi", models.System{
 		Hostname:         "smallboi",
 		UpdatesAvailable: true,
 	}))
@@ -168,7 +168,7 @@ func TestCheckInKeepsTheLastUpdateRun(t *testing.T) {
 func TestCheckInCarriesTheOptIn(t *testing.T) {
 	store := newMemStore(models.System{Hostname: "smallboi", RemoteUpdatesEnabled: true})
 
-	checkInHandler(store)(msg(t, "systems.updates.smallboi", models.System{
+	checkInHandler(store, nil)(msg(t, "systems.updates.smallboi", models.System{
 		Hostname:             "smallboi",
 		RemoteUpdatesEnabled: false,
 	}))
@@ -217,7 +217,7 @@ func TestCheckInCompletesTheReboot(t *testing.T) {
 		LastReboot:    &models.Reboot{ID: "abc", Status: models.RebootStatusRebooting, RequestedAt: requestedAt},
 	})
 
-	checkInHandler(store)(msg(t, "systems.updates.smallboi", models.System{
+	checkInHandler(store, nil)(msg(t, "systems.updates.smallboi", models.System{
 		Hostname:      "smallboi",
 		UptimeSeconds: 90, // booted a minute and a half ago: after the request
 	}))
@@ -246,7 +246,7 @@ func TestCheckInKeepsARebootStillPending(t *testing.T) {
 		LastReboot: &models.Reboot{ID: "abc", Status: models.RebootStatusRebooting, RequestedAt: requestedAt},
 	})
 
-	checkInHandler(store)(msg(t, "systems.updates.smallboi", models.System{
+	checkInHandler(store, nil)(msg(t, "systems.updates.smallboi", models.System{
 		Hostname:      "smallboi",
 		UptimeSeconds: 100000, // up for a day: booted long before the request
 	}))
@@ -286,7 +286,7 @@ func TestResolveRebootNeedsAnUptime(t *testing.T) {
 func TestCheckInCarriesTheRebootOptIn(t *testing.T) {
 	store := newMemStore(models.System{Hostname: "smallboi", RemoteRebootEnabled: true})
 
-	checkInHandler(store)(msg(t, "systems.updates.smallboi", models.System{
+	checkInHandler(store, nil)(msg(t, "systems.updates.smallboi", models.System{
 		Hostname:            "smallboi",
 		RemoteRebootEnabled: false,
 	}))
@@ -331,7 +331,7 @@ func TestRebootCompletionIsLoggedOnce(t *testing.T) {
 	})
 
 	for range 2 {
-		checkInHandler(store)(msg(t, "systems.updates.smallboi", models.System{Hostname: "smallboi", UptimeSeconds: 60}))
+		checkInHandler(store, nil)(msg(t, "systems.updates.smallboi", models.System{Hostname: "smallboi", UptimeSeconds: 60}))
 	}
 
 	if len(store.ops) != 1 {
@@ -368,7 +368,7 @@ func TestBenchmarkResultHandlerRecordsAndLogs(t *testing.T) {
 func TestCheckInKeepsTheBenchmark(t *testing.T) {
 	store := newMemStore(models.System{Hostname: "rog", Benchmark: &models.Benchmark{ID: "b1"}})
 
-	checkInHandler(store)(msg(t, "systems.updates.rog", models.System{Hostname: "rog", BenchmarkSupported: true}))
+	checkInHandler(store, nil)(msg(t, "systems.updates.rog", models.System{Hostname: "rog", BenchmarkSupported: true}))
 
 	got := store.systems["rog"]
 	if got.Benchmark == nil || got.Benchmark.ID != "b1" {
