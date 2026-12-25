@@ -51,6 +51,10 @@ type HostState struct {
 
 var ErrEmptyQuery = errors.New("a search needs a package name")
 
+// ErrBadPattern is a malformed glob such as "lib[*". path.Match would say no
+// name matches it, which reads as "installed nowhere"; it is an error instead.
+var ErrBadPattern = errors.New("the search is not a valid pattern: * and ? are wildcards, and [ must be closed by ]")
+
 // Search matches query against every package name and source name in the
 // hosts given. systems is the set to search (already narrowed by group); an
 // inventory for a host not in it is ignored, which is how a deleted host
@@ -62,6 +66,11 @@ func Search(query string, systems []models.System, invs map[string]models.Invent
 	}
 	if limit <= 0 {
 		limit = DefaultLimit
+	}
+	if strings.ContainsAny(q, "*?") {
+		if _, err := path.Match(q, ""); err != nil {
+			return Result{}, ErrBadPattern
+		}
 	}
 	match := matcher(q)
 
@@ -94,6 +103,12 @@ func Search(query string, systems []models.System, invs map[string]models.Invent
 			if v == nil {
 				v = &VersionHit{EVR: vk.evr, Arch: vk.arch}
 				hits[k][vk] = v
+			}
+			// A package database can list one N-E-V-R.A twice; that is
+			// still one host on this version. A host's packages are all
+			// visited before the next host's, so the last entry is enough.
+			if n := len(v.Hosts); n > 0 && v.Hosts[n-1].Hostname == sys.Hostname {
+				continue
 			}
 			v.Count++
 			v.Hosts = append(v.Hosts, HostHit{

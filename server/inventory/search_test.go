@@ -1,6 +1,7 @@
 package inventory
 
 import (
+	"errors"
 	"server/models"
 	"testing"
 	"time"
@@ -232,5 +233,33 @@ func TestNaturalCompare(t *testing.T) {
 		if got := sign(naturalCompare(c.a, c.b)); got != c.want {
 			t.Errorf("naturalCompare(%q, %q) = %d, want %d", c.a, c.b, got, c.want)
 		}
+	}
+}
+
+// TestSearchRejectsBadGlob: a malformed pattern matches nothing, which would
+// read as "installed nowhere". It has to be an error instead.
+func TestSearchRejectsBadGlob(t *testing.T) {
+	systems, invs := fixture()
+	if _, err := Search("lib[*", systems, invs, 0, searchNow); !errors.Is(err, ErrBadPattern) {
+		t.Fatalf("Search(lib[*) error = %v, want ErrBadPattern", err)
+	}
+}
+
+// TestSearchCountsHostOnce: a host whose package database lists the same
+// N-E-V-R.A twice is still one host on that version.
+func TestSearchCountsHostOnce(t *testing.T) {
+	p := pkg("foo", "1.0-1", "x86_64", "")
+	systems := []models.System{{Hostname: "a"}, {Hostname: "b"}}
+	invs := map[string]models.Inventory{
+		"a": {Packages: []models.InventoryPackage{p, p}},
+		"b": {Packages: []models.InventoryPackage{p}},
+	}
+	res, err := Search("foo", systems, invs, 0, searchNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := res.Packages[0].Versions[0]
+	if v.Count != 2 || len(v.Hosts) != 2 {
+		t.Fatalf("count %d, hosts %+v; want each host once", v.Count, v.Hosts)
 	}
 }

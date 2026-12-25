@@ -23,3 +23,13 @@ func TestIndexPutGetSnapshot(t *testing.T) {
 		t.Fatalf("snapshot changed under a later Put: %d entries", len(snap))
 	}
 }
+
+func TestIndexDelete(t *testing.T) {
+	idx := NewIndex(nil)
+	idx.Put(models.Inventory{Hostname: "a", Hash: "1"})
+	idx.Delete("a")
+	idx.Delete("never-there")
+	if _, ok := idx.Get("a"); ok {
+		t.Fatal("Get found a deleted host")
+	}
+}

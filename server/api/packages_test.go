@@ -137,3 +137,54 @@ func TestSystemPackagesHandlerNoInventory(t *testing.T) {
 		t.Fatalf("state = %s, want not_reported", raw["state"])
 	}
 }
+
+// TestDeleteSystemForgetsInventory keeps a deleted host out of memory as well
+// as off disk: otherwise a host re-added with the same packages would not be
+// asked for its list, and the server would lose it at the next restart.
+func TestDeleteSystemForgetsInventory(t *testing.T) {
+	store, idx := packagesFixture()
+	rec := doJSON(DeleteSystemHandler(store, idx), http.MethodDelete, "/api/systems/web1", "",
+		map[string]string{"hostname": "web1"})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+	}
+	if _, ok := idx.Get("web1"); ok {
+		t.Fatal("the deleted host's inventory is still in the index")
+	}
+}
+
+// TestDeleteSystemKeepsInventoryOnFailure: a delete that did not happen must
+// not forget anything.
+func TestDeleteSystemKeepsInventoryOnFailure(t *testing.T) {
+	store, idx := packagesFixture()
+	store.err = errNotFound{}
+	rec := doJSON(DeleteSystemHandler(store, idx), http.MethodDelete, "/api/systems/web1", "",
+		map[string]string{"hostname": "web1"})
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("status %d, want 404", rec.Code)
+	}
+	if _, ok := idx.Get("web1"); !ok {
+		t.Fatal("a failed delete dropped the inventory")
+	}
+}
+
+func TestDeleteSystemWithoutForgetter(t *testing.T) {
+	store, _ := packagesFixture()
+	rec := doJSON(DeleteSystemHandler(store, nil), http.MethodDelete, "/api/systems/web1", "",
+		map[string]string{"hostname": "web1"})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestPackagesHandlerBadGlob(t *testing.T) {
+	store, idx := packagesFixture()
+	rec := doJSON(PackagesHandler(store, idx), http.MethodGet, "/api/packages?q=lib%5B%2A", "", nil)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status %d, want 400: %s", rec.Code, rec.Body.String())
+	}
+	var body map[string]string
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || body["error"] == "" {
+		t.Fatalf("body %q is not a JSON error", rec.Body.String())
+	}
+}

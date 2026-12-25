@@ -32,6 +32,15 @@ func (x *Index) Put(inv models.Inventory) {
 	x.byHost[inv.Hostname] = inv
 }
 
+// Delete forgets a host, as deleting it from storage does. Search would skip
+// it anyway, but the entry would also keep the asker from requesting the
+// list of a host re-added with the same packages, whose stored copy is gone.
+func (x *Index) Delete(hostname string) {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	delete(x.byHost, hostname)
+}
+
 func (x *Index) Get(hostname string) (models.Inventory, bool) {
 	x.mu.RLock()
 	defer x.mu.RUnlock()

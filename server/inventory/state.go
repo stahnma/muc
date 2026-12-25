@@ -18,6 +18,10 @@ const (
 	StateNotReported = "not_reported"
 )
 
+// States is every state Classify can return, in a fixed order, so the metric
+// can set each one every time, zeros included.
+var States = []string{StateCurrent, StateStale, StateUnsupported, StateFailed, StatePending, StateNotReported}
+
 // Classify says what is known about one host's inventory. The dashboard, the
 // API's no_inventory list and the metric all go through it, so they cannot
 // disagree. detail is a sentence for the states where the host has nothing

@@ -68,3 +68,17 @@ func TestCountStates(t *testing.T) {
 		}
 	}
 }
+
+// TestStatesListsEveryState: the metric sets every state each tick, zero or
+// not, so a scrape never sees a series vanish and come back.
+func TestStatesListsEveryState(t *testing.T) {
+	want := []string{StateCurrent, StateStale, StateUnsupported, StateFailed, StatePending, StateNotReported}
+	if len(States) != len(want) {
+		t.Fatalf("States = %v, want %v", States, want)
+	}
+	for i := range want {
+		if States[i] != want[i] {
+			t.Fatalf("States = %v, want %v", States, want)
+		}
+	}
+}

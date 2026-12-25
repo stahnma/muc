@@ -179,7 +179,7 @@ func StartWebServer(store storage.Storage, port string, version string, updater 
 	// API routes
 	r.HandleFunc("/api/systems", api.GetSystemsHandler(store)).Methods("GET")
 	r.HandleFunc("/api/systems/{hostname}", api.GetSystemHandler(store)).Methods("GET")
-	r.HandleFunc("/api/systems/{hostname}", api.DeleteSystemHandler(store)).Methods("DELETE")
+	r.HandleFunc("/api/systems/{hostname}", api.DeleteSystemHandler(store, idx)).Methods("DELETE")
 	r.HandleFunc("/api/systems/{hostname}/update", api.RunUpdateHandler(store, updater)).Methods("POST")
 	r.HandleFunc("/api/systems/{hostname}/checkin", api.CheckInHandler(store, checkins)).Methods("POST")
 	r.HandleFunc("/api/systems/{hostname}/reboot", api.RebootHandler(store, rebooter)).Methods("POST")

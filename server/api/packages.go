@@ -71,7 +71,7 @@ func PackagesHandler(store storage.Storage, idx *inventory.Index) http.HandlerFu
 
 		res, err := inventory.Search(q, systems, idx.Snapshot(), limit, time.Now())
 		if err != nil {
-			if errors.Is(err, inventory.ErrEmptyQuery) {
+			if errors.Is(err, inventory.ErrEmptyQuery) || errors.Is(err, inventory.ErrBadPattern) {
 				writeAPIError(w, http.StatusBadRequest, err.Error())
 				return
 			}
