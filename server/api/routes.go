@@ -149,8 +149,16 @@ func GetSystemHandler(store storage.Storage) http.HandlerFunc {
 	}
 }
 
-// DeleteSystemHandler deletes a system from storage
-func DeleteSystemHandler(store storage.Storage) http.HandlerFunc {
+// InventoryForgetter drops a host from the in-memory package index.
+// *inventory.Index has it.
+type InventoryForgetter interface {
+	Delete(hostname string)
+}
+
+// DeleteSystemHandler deletes a system from storage. inventories, if non-nil,
+// forgets the host's package inventory too; storage drops its stored copy in
+// the same transaction as the system.
+func DeleteSystemHandler(store storage.Storage, inventories InventoryForgetter) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// Get the hostname from the URL
 		vars := mux.Vars(r)
@@ -172,6 +180,9 @@ func DeleteSystemHandler(store storage.Storage) http.HandlerFunc {
 				http.Error(w, "Failed to delete system", http.StatusInternalServerError)
 			}
 			return
+		}
+		if inventories != nil {
+			inventories.Delete(hostname)
 		}
 
 		// Return success response

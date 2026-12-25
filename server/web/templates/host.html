@@ -17,10 +17,11 @@
     </script>
     <link rel="preload" href="/static/fonts/archivo-wdth.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/static/fonts/martian-mono-wdth.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="/static/styles.css?v=24">
+    <link rel="stylesheet" href="/static/styles.css?v=26">
     <script src="/static/theme.js" defer></script>
     <script src="/static/sidebar.js?v=1" defer></script>
     <script src="/static/app.js?v=20" defer></script>
+    <script src="/static/host-packages.js?v=1" defer></script>
 </head>
 <body class="host-page">
     <div class="app-shell">
@@ -30,6 +31,7 @@
                 <a href="/">Dashboard</a>
                 <a href="/operations">Operations log</a>
                 <a href="/hardware">Hardware</a>
+                <a href="/packages">Packages</a>
                 <a href="/apidoc">API docs</a>
             </nav>
         </aside>
@@ -61,6 +63,25 @@
                     <!-- Rows will be dynamically rendered -->
                 </tbody>
             </table>
+            <!-- Outside the table on purpose: app.js redraws the details row on
+                 every WebSocket update, which would close this and clear its
+                 filter. host-packages.js fetches the list the first time it opens. -->
+            <details class="host-packages" id="host-packages">
+                <summary>Packages <span id="host-packages-count" class="details-count"></span></summary>
+                <div class="host-packages-body">
+                    <div class="host-packages-controls">
+                        <input id="host-packages-filter" type="search" placeholder="Filter" autocomplete="off"
+                               spellcheck="false" aria-label="Filter packages by name or source">
+                        <span id="host-packages-status" class="oplog-status" role="status"></span>
+                    </div>
+                    <div class="host-packages-scroll">
+                        <table class="pkg-table">
+                            <thead><tr><th>Name</th><th>Version</th><th>Arch</th><th>Source</th></tr></thead>
+                            <tbody id="host-packages-rows"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </details>
             <footer class="floating-footer">
                 <a href="https://github.com/stahnma/muc" target="_blank" rel="noopener noreferrer">GitHub Source</a>
                 <span class="separator">|</span>

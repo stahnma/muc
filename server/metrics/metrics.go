@@ -118,4 +118,14 @@ var (
 			Help: "Total number of pending updates across all systems",
 		},
 	)
+
+	// HostsByInventoryState counts hosts by what is known about their package
+	// inventory: current, stale, unsupported, failed, pending, not_reported.
+	HostsByInventoryState = promauto.NewGaugeVec(
+		prometheus.GaugeOpts{
+			Name: "hosts_by_inventory_state",
+			Help: "Hosts by the state of their package inventory",
+		},
+		[]string{"state"},
+	)
 )

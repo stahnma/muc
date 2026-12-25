@@ -18,6 +18,7 @@ import (
 	"github.com/nats-io/nats.go"
 	"github.com/stahnma/muc/client/discovery"
 	"github.com/stahnma/muc/client/hostinfo"
+	"github.com/stahnma/muc/client/inventory"
 	"github.com/stahnma/muc/client/metrics"
 	"github.com/stahnma/muc/client/updates"
 )
@@ -85,6 +86,15 @@ type System struct {
 	// so the server knows which hosts to ask and which run a client too old
 	// to be asked.
 	BenchmarkSupported bool `json:"benchmark_supported"`
+	// Inventory* describe the package inventory, which travels on its own
+	// subject: the list is a few hundred KB, and this record goes out every
+	// five minutes. The hash is of the last inventory actually published, so
+	// a server holding a different one knows to ask. Status is ok,
+	// unsupported or failed.
+	InventoryHash        string `json:"inventory_hash,omitempty"`
+	InventoryCollectedAt string `json:"inventory_collected_at,omitempty"`
+	InventoryStatus      string `json:"inventory_status,omitempty"`
+	InventoryError       string `json:"inventory_error,omitempty"`
 }
 
 // capabilities is what this client actually listens for, which is not simply
@@ -195,7 +205,7 @@ func collectSystemData(caps capabilities) (System, error) {
 }
 
 // Publishes system data to NATS
-func sendSystemUpdate(nc *nats.Conn, caps capabilities) {
+func sendSystemUpdate(nc *nats.Conn, caps capabilities, inv inventoryReport) {
 	start := time.Now()
 	defer func() {
 		duration := time.Since(start).Seconds()
@@ -208,6 +218,10 @@ func sendSystemUpdate(nc *nats.Conn, caps capabilities) {
 		slog.Error("Failed to collect system data", "error", err)
 		return
 	}
+	system.InventoryHash = inv.Hash
+	system.InventoryCollectedAt = inv.CollectedAt
+	system.InventoryStatus = inv.Status
+	system.InventoryError = inv.Error
 
 	// Update pending updates count metric
 	metrics.PendingUpdatesCount.Set(float64(len(system.PendingUpdates)))
@@ -483,6 +497,35 @@ func main() {
 	} else {
 		caps.benchmark = true
 	}
+
+	// The inventory publisher runs on every client, and so does its command
+	// listener: like check-ins, it publishes nothing the client would not
+	// publish anyway, and the listener rate-limits itself.
+	inv := &inventoryPublisher{
+		hostname: hostname,
+		now:      time.Now,
+		collect:  func() inventory.Result { return inventory.Collect(inventory.HostEnv()) },
+		publish: func(subject string, data []byte) error {
+			if err := nc.Publish(subject, data); err != nil {
+				return err
+			}
+			// Publish itself refuses an oversized payload, but otherwise only
+			// buffers. Flushing is what notices a dead or reconnecting
+			// connection, so the publisher does not record a hash for an
+			// inventory still sitting in a buffer. A server-side refusal is
+			// an asynchronous -ERR and not caught here; the server's hash
+			// mismatch then asks again.
+			return nc.FlushTimeout(5 * time.Second)
+		},
+	}
+	if hostErr != nil {
+		slog.Error("Hostname is unknown; not listening for inventory commands", "error", hostErr)
+	} else if err := startInventoryListener(nc, hostname, func() {
+		fp, ok := packageDBFingerprint(packageDBFiles)
+		inv.refresh(fp, ok, true)
+	}); err != nil {
+		slog.Error("Cannot listen for inventory commands", "error", err)
+	}
 	var runner *updateRunner
 	if cfg.AllowRemoteUpdates {
 		if hostErr != nil {
@@ -519,7 +562,11 @@ func main() {
 			return
 		}
 		lastDB, haveDB = packageDBFingerprint(packageDBFiles)
-		sendSystemUpdate(nc, caps)
+		// Publishing the inventory before the check-in means the server
+		// normally has it by the time the check-in's hash arrives, so it does
+		// not ask for it again.
+		inv.refresh(lastDB, haveDB, false)
+		sendSystemUpdate(nc, caps, inv.report())
 	}
 
 	// Send the first update immediately

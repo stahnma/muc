@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"server/api"
+	"server/inventory"
 	"server/metrics"
 	"server/runlog"
 	"server/storage"
@@ -147,7 +148,8 @@ func (m *wsConnectionManager) broadcast(update interface{}) {
 // flag — asking a host to check in is not gated — and is nil only when there is
 // no NATS connection to ask over. runs carries the live output of update runs
 // in flight. benchmarks is the same as checkins: ungated, nil only without NATS.
-func StartWebServer(store storage.Storage, port string, version string, updater api.UpdateRequester, rebooter api.RebootRequester, checkins api.CheckInRequester, benchmarks api.BenchmarkRequester, runs *runlog.Store) {
+// idx is every host's package inventory, which the package search reads.
+func StartWebServer(store storage.Storage, port string, version string, updater api.UpdateRequester, rebooter api.RebootRequester, checkins api.CheckInRequester, benchmarks api.BenchmarkRequester, runs *runlog.Store, idx *inventory.Index) {
 	r := mux.NewRouter()
 	connManager := newWSConnectionManager()
 
@@ -177,7 +179,7 @@ func StartWebServer(store storage.Storage, port string, version string, updater 
 	// API routes
 	r.HandleFunc("/api/systems", api.GetSystemsHandler(store)).Methods("GET")
 	r.HandleFunc("/api/systems/{hostname}", api.GetSystemHandler(store)).Methods("GET")
-	r.HandleFunc("/api/systems/{hostname}", api.DeleteSystemHandler(store)).Methods("DELETE")
+	r.HandleFunc("/api/systems/{hostname}", api.DeleteSystemHandler(store, idx)).Methods("DELETE")
 	r.HandleFunc("/api/systems/{hostname}/update", api.RunUpdateHandler(store, updater)).Methods("POST")
 	r.HandleFunc("/api/systems/{hostname}/checkin", api.CheckInHandler(store, checkins)).Methods("POST")
 	r.HandleFunc("/api/systems/{hostname}/reboot", api.RebootHandler(store, rebooter)).Methods("POST")
@@ -187,6 +189,10 @@ func StartWebServer(store storage.Storage, port string, version string, updater 
 	// Hardware and benchmarks, for comparing hosts with each other.
 	r.HandleFunc("/api/hardware", api.HardwareHandler(store)).Methods("GET")
 	r.HandleFunc("/api/systems/{hostname}/benchmark", api.BenchmarkHandler(store, benchmarks)).Methods("POST")
+
+	// Package inventories: search across hosts, and one host's full list.
+	r.HandleFunc("/api/packages", api.PackagesHandler(store, idx)).Methods("GET")
+	r.HandleFunc("/api/systems/{hostname}/packages", api.SystemPackagesHandler(store, idx)).Methods("GET")
 
 	// The operations log: what hosts were asked to do and what they said.
 	r.HandleFunc("/api/operations", api.OperationsHandler(store)).Methods("GET")
@@ -208,7 +214,7 @@ func StartWebServer(store storage.Storage, port string, version string, updater 
 	r.HandleFunc("/api/systems/{hostname}/groups", api.SetSystemGroupsHandler(store)).Methods("PUT")
 
 	// API documentation endpoint
-	r.HandleFunc("/apidoc", apiDocsHandler(version))
+	r.HandleFunc("/apidoc", pageHandler("templates/apidoc.html", version))
 
 	// The operations log, for every host or (with ?host=) for one.
 	r.HandleFunc("/operations", pageHandler("templates/operations.html", version))
@@ -216,23 +222,16 @@ func StartWebServer(store storage.Storage, port string, version string, updater 
 	// Every host's hardware side by side, ranked by what its benchmark measured.
 	r.HandleFunc("/hardware", pageHandler("templates/hardware.html", version))
 
+	// Which hosts have a package installed, and at which versions.
+	r.HandleFunc("/packages", pageHandler("templates/packages.html", version))
+
 	// One host's own page. The page reads the hostname from its path and
 	// draws the host from the API, so an unknown name is the page's to
 	// report rather than a 404 from here.
 	r.HandleFunc("/hosts/{hostname}", pageHandler("templates/host.html", version))
 
-	// Serve the main page from embedded filesystem
-	r.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		data, err := templateFiles.ReadFile("templates/index.html")
-		if err != nil {
-			slog.Error("Failed to read index.html", "error", err)
-			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
-			return
-		}
-		data = bytes.ReplaceAll(data, []byte("{{VERSION}}"), []byte(version))
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Write(data)
-	})
+	// The dashboard itself.
+	r.HandleFunc("/", pageHandler("templates/index.html", version))
 
 	// WebSocket endpoint
 	r.HandleFunc("/ws", func(w http.ResponseWriter, r *http.Request) {
@@ -348,8 +347,11 @@ func StartWebServer(store storage.Storage, port string, version string, updater 
 	}
 }
 
-// apiDocsHandler serves the API documentation page
 // pageHandler serves one of the embedded pages with its version filled in.
+//
+// Pages are sent uncached, as the static files are: a page is a few KB, and a
+// browser holding one from before an install keeps drawing the old page
+// against the new API until someone hard-reloads.
 func pageHandler(name, version string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		data, err := templateFiles.ReadFile(name)
@@ -360,20 +362,7 @@ func pageHandler(name, version string) http.HandlerFunc {
 		}
 		data = bytes.ReplaceAll(data, []byte("{{VERSION}}"), []byte(version))
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Write(data)
-	}
-}
-
-func apiDocsHandler(version string) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		data, err := templateFiles.ReadFile("templates/apidoc.html")
-		if err != nil {
-			slog.Error("Failed to read apidoc.html", "error", err)
-			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
-			return
-		}
-		data = bytes.ReplaceAll(data, []byte("{{VERSION}}"), []byte(version))
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
 		w.Write(data)
 	}
 }

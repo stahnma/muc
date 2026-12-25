@@ -2434,3 +2434,267 @@ button.hw-run {
         min-width: 110px;
     }
 }
+
+/* ------------------------------------------------------------------ */
+/* Packages                                                            */
+/*                                                                     */
+/* One block per package name: its versions as rows, the hosts on each */
+/* folded away behind a count, since "which versions are out there" is  */
+/* usually the question and "which hosts" the follow-up.               */
+/* ------------------------------------------------------------------ */
+
+.pkg-controls {
+    width: calc(100% - 48px);
+    max-width: 1352px;
+    margin: 0 auto 6px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    font-size: 13px;
+}
+
+.pkg-controls input,
+.host-packages-body input {
+    font: inherit;
+    font-family: var(--font-data);
+    font-stretch: 87.5%;
+    padding: 5px 8px;
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+}
+
+.pkg-controls input {
+    width: min(360px, 100%);
+}
+
+.pkg-hint,
+.pkg-no-inventory {
+    width: calc(100% - 48px);
+    max-width: 1352px;
+    margin: 0 auto 16px;
+    font-size: 12px;
+    color: var(--text-muted);
+}
+
+.pkg-hint code,
+.pkg-table code {
+    font-family: var(--font-data);
+    font-stretch: 87.5%;
+}
+
+.pkg-no-inventory {
+    margin-bottom: 32px;
+}
+
+.pkg-block {
+    width: calc(100% - 48px);
+    max-width: 1352px;
+    margin: 0 auto 20px;
+}
+
+.pkg-block h2 {
+    margin: 0 0 6px;
+    font-family: var(--font-data);
+    font-stretch: 87.5%;
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.pkg-source {
+    margin-left: 6px;
+    font-family: var(--font-label);
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--text-muted);
+}
+
+/* The global table rule centres a page-wide table; these sit inside a
+   block or a panel that already has the width. */
+table.pkg-table {
+    width: 100%;
+    margin: 0;
+}
+
+.pkg-table td {
+    vertical-align: top;
+    font-size: 13px;
+}
+
+.pkg-table td:first-child,
+.pkg-table td:nth-child(2) {
+    white-space: nowrap;
+}
+
+/* One table per package, so with automatic layout each sizes its columns to
+   its own contents: Arch and Hosts start at a different x in every block, and
+   jump when a host list is opened. Fixed widths line them all up. */
+.pkg-block .pkg-table {
+    table-layout: fixed;
+}
+
+.pkg-block .pkg-table th:nth-child(2) {
+    width: 16%;
+}
+
+.pkg-block .pkg-table th:nth-child(3) {
+    width: 34%;
+}
+
+.pkg-block .pkg-table td:first-child {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.pkg-table summary {
+    cursor: pointer;
+    color: var(--text-secondary);
+}
+
+.pkg-hosts {
+    list-style: none;
+    margin: 6px 0 0;
+    padding: 0;
+}
+
+.pkg-hosts li {
+    padding: 2px 0;
+}
+
+.pkg-hosts a {
+    font-family: var(--font-data);
+    font-stretch: 87.5%;
+    font-weight: 600;
+    color: inherit;
+    text-decoration: none;
+    border-bottom: 1px solid var(--border-strong);
+}
+
+.pkg-hosts a:hover {
+    border-bottom-color: var(--text-primary);
+}
+
+.pkg-os,
+.pkg-stale {
+    margin-left: 6px;
+    font-size: 12px;
+    color: var(--text-muted);
+}
+
+/* The dashboard's colour for "updates waiting": this host's copy is not
+   the newest its repositories offer. */
+.pkg-pending {
+    margin-left: 6px;
+    font-family: var(--font-data);
+    font-stretch: 87.5%;
+    font-size: 12px;
+    color: var(--accent-yellow);
+}
+
+.pkg-stale {
+    font-style: italic;
+    cursor: help;
+}
+
+/* A host's packages, on its page beneath the table. Closed until asked
+   for; open, the list scrolls inside the panel so the page stays a page. */
+.host-packages {
+    width: calc(100% - 48px);
+    max-width: 1352px;
+    margin: 0 auto 32px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    box-shadow: var(--shadow-sm);
+}
+
+.host-packages > summary {
+    padding: 10px 14px;
+    cursor: pointer;
+    font-size: 11px;
+    font-weight: 700;
+    font-stretch: 88%;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: var(--text-secondary);
+}
+
+.host-packages > summary:hover,
+.host-packages[open] > summary {
+    color: var(--text-primary);
+}
+
+.host-packages-body {
+    padding: 0 14px 14px;
+}
+
+.host-packages-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin-bottom: 10px;
+    font-size: 13px;
+}
+
+.host-packages-controls input {
+    width: min(280px, 100%);
+}
+
+.host-packages-scroll {
+    max-height: 70vh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+/* Fixed for the same reason as the Packages page: with automatic layout the
+   columns move each time the filter changes which rows are shown. */
+.host-packages-scroll .pkg-table {
+    table-layout: fixed;
+}
+
+.host-packages-scroll .pkg-table th:nth-child(1) {
+    width: 34%;
+}
+
+.host-packages-scroll .pkg-table th:nth-child(2) {
+    width: 30%;
+}
+
+.host-packages-scroll .pkg-table th:nth-child(3) {
+    width: 12%;
+}
+
+.host-packages-scroll .pkg-table td:first-child,
+.host-packages-scroll .pkg-table td:nth-child(2) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.host-packages-scroll .pkg-table td {
+    padding-top: 4px;
+    padding-bottom: 4px;
+    font-family: var(--font-data);
+    font-stretch: 87.5%;
+    font-size: 12px;
+}
+
+.host-packages-scroll .pkg-table td:first-child {
+    font-weight: 600;
+}
+
+.host-packages-scroll .pkg-table td:nth-child(4) {
+    color: var(--text-muted);
+}
+
+@media (max-width: 900px) {
+    .pkg-controls,
+    .pkg-hint,
+    .pkg-no-inventory,
+    .pkg-block,
+    .host-packages {
+        width: calc(100% - 32px);
+    }
+}

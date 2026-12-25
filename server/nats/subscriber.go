@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"server/inventory"
 	"server/metrics"
 	"server/models"
 	"server/runlog"
@@ -78,9 +79,24 @@ func (c *Conn) Close() {
 // StartSubscriber registers the server's subscriptions. It returns once they
 // are in place; the handlers run on the connection's own goroutines for as long
 // as the connection is open.
-func (c *Conn) StartSubscriber(store storage.Storage, runs *runlog.Store) error {
+//
+// invStore and idx hold package inventories; a check-in whose inventory hash
+// differs from idx's makes the server ask that host for its list.
+func (c *Conn) StartSubscriber(store storage.Storage, runs *runlog.Store, invStore InventorySaver, idx *inventory.Index) error {
+	// The request goes out on its own goroutine: the check-in callback must
+	// not sit for requestTimeout waiting on one slow host while every other
+	// check-in queues behind it.
+	asker := newInventoryAsker(idx, time.Now, func(hostname string) {
+		go func() {
+			slog.Info("Asking for package inventory", "hostname", hostname)
+			if err := c.RequestInventory(hostname); err != nil {
+				slog.Warn("Inventory request failed", "hostname", hostname, "error", err)
+			}
+		}()
+	})
+
 	slog.Debug("Subscribing to subject pattern", "subject", checkInSubject)
-	if _, err := c.nc.Subscribe(checkInSubject, checkInHandler(store)); err != nil {
+	if _, err := c.nc.Subscribe(checkInSubject, checkInHandler(store, asker.observe)); err != nil {
 		return err
 	}
 	slog.Info("Successfully subscribed to subject", "subject", checkInSubject)
@@ -109,11 +125,19 @@ func (c *Conn) StartSubscriber(store storage.Storage, runs *runlog.Store) error 
 	}
 	slog.Info("Successfully subscribed to subject", "subject", benchmarkResultSubject)
 
+	slog.Debug("Subscribing to subject pattern", "subject", inventorySubject)
+	if _, err := c.nc.Subscribe(inventorySubject, inventoryHandler(invStore, idx)); err != nil {
+		return err
+	}
+	slog.Info("Successfully subscribed to subject", "subject", inventorySubject)
+
 	slog.Info("NATS subscriber is now running and listening for messages...")
 	return nil
 }
 
-func checkInHandler(store storage.Storage) nats.MsgHandler {
+// checkInHandler saves a check-in. afterSave, if non-nil, sees each one that
+// was saved, after the save.
+func checkInHandler(store storage.Storage, afterSave func(models.System)) nats.MsgHandler {
 	return func(m *nats.Msg) {
 		start := time.Now()
 
@@ -183,6 +207,9 @@ func checkInHandler(store storage.Storage) nats.MsgHandler {
 				slog.Info("System checked in for the first time", "hostname", system.Hostname, "ip", system.Ip, "os", system.OS, "duration_ms", duration.Milliseconds())
 			} else {
 				slog.Debug("Successfully saved system data", "hostname", system.Hostname, "duration_ms", duration.Milliseconds())
+			}
+			if afterSave != nil {
+				afterSave(system)
 			}
 		}
 

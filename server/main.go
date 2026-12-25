@@ -6,6 +6,7 @@ import (
 	"os/signal"
 	"server/api"
 	"server/consul"
+	"server/inventory"
 	"server/metrics"
 	"server/nats"
 	"server/runlog"
@@ -35,6 +36,16 @@ func main() {
 		os.Exit(1)
 	}
 	defer store.Close()
+
+	// Package inventories are searched from memory, so they are all loaded
+	// once here and kept current by the NATS handler from then on.
+	invs, err := store.GetAllInventories()
+	if err != nil {
+		slog.Error("Failed to load package inventories", "error", err)
+		os.Exit(1)
+	}
+	idx := inventory.NewIndex(invs)
+	slog.Info("Loaded package inventories", "hosts", len(invs))
 
 	// Determine NATS URL - use embedded server if no external URL is provided
 	var natsURL string
@@ -72,7 +83,7 @@ func main() {
 	runs := runlog.New()
 
 	slog.Info("Starting NATS subscriber...")
-	if err := conn.StartSubscriber(store, runs); err != nil {
+	if err := conn.StartSubscriber(store, runs, store, idx); err != nil {
 		slog.Error("Failed to subscribe to NATS subjects", "error", err)
 		os.Exit(1)
 	}
@@ -100,7 +111,7 @@ func main() {
 
 	// Start the web server
 	slog.Info("Starting web server...")
-	go web.StartWebServer(store, config.HTTPPort, Version, updater, rebooter, conn, conn, runs)
+	go web.StartWebServer(store, config.HTTPPort, Version, updater, rebooter, conn, conn, runs, idx)
 
 	// Benchmark each host once it shows up, and weekly after that. Like
 	// check-ins this is not gated: it changes nothing on the host, and the
@@ -149,6 +160,13 @@ func main() {
 
 				metrics.SystemsWithUpdates.Set(float64(systemsWithUpdates))
 				metrics.TotalPendingUpdates.Set(float64(totalUpdates))
+
+				// Every state is set, zeros included, so no series ever goes
+				// missing from a scrape.
+				counts := inventory.CountStates(systems, idx.Snapshot(), time.Now())
+				for _, state := range inventory.States {
+					metrics.HostsByInventoryState.WithLabelValues(state).Set(float64(counts[state]))
+				}
 			}
 		}
 	}()

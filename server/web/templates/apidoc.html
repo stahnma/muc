@@ -17,7 +17,7 @@
     </script>
     <link rel="preload" href="/static/fonts/archivo-wdth.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/static/fonts/martian-mono-wdth.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="/static/styles.css?v=24">
+    <link rel="stylesheet" href="/static/styles.css?v=26">
     <link rel="stylesheet" href="/static/apidoc.css?v=2">
     <script src="/static/theme.js" defer></script>
     <script src="/static/sidebar.js?v=1" defer></script>
@@ -30,6 +30,7 @@
                 <a href="/">Dashboard</a>
                 <a href="/operations">Operations log</a>
                 <a href="/hardware">Hardware</a>
+                <a href="/packages">Packages</a>
                 <a href="/apidoc" aria-current="page">API docs</a>
             </nav>
         </aside>
@@ -450,6 +451,174 @@
     }
   }
 ]</div>
+            </div>
+        </div>
+
+        <div class="endpoint">
+            <div class="endpoint-header">
+                <span class="method get">GET</span>
+                <span class="path">/api/packages</span>
+            </div>
+            <div class="description">
+                Searches every host's installed packages, for the <a href="/packages">packages page</a>. The query is
+                matched case-insensitively against package and source names: plain text matches anywhere in a name,
+                and a query with <code>*</code> or <code>?</code> is a glob over the whole name. Each package lists
+                its versions with the hosts on each; versions are in a natural order for reading, not the package
+                manager's. <code>pending_update</code> is the version an update would install, when one is waiting.
+                Hosts the server has no package list for are listed in <code>no_inventory</code> rather than left out,
+                so a missing host is never read as "not installed".
+            </div>
+
+            <div class="section">
+                <div class="section-title">Query Parameters</div>
+                <div class="param">
+                    <div class="param-name">q</div>
+                    <div class="param-desc">The package name, substring or glob to search for (required)</div>
+                </div>
+                <div class="param">
+                    <div class="param-name">group</div>
+                    <div class="param-desc">Only search the members of this group, by name or derived group such as <code>os:fedora</code> (optional)</div>
+                </div>
+                <div class="param">
+                    <div class="param-name">limit</div>
+                    <div class="param-desc">Package names to return: 200 by default, or 0 for the default (optional). <code>truncated</code> says more matched</div>
+                </div>
+            </div>
+
+            <div class="section">
+                <div class="section-title">Response</div>
+                <div class="response-item">
+                    <span class="response-code success">200 OK</span>
+                    <span>The matching packages; <code>packages</code> is empty when nothing matches</span>
+                </div>
+                <div class="code-block">{
+  "query": "anacron",
+  "packages": [
+    {
+      "name": "cronie-anacron",
+      "source": "cronie",
+      "versions": [
+        {
+          "evr": "0:1.5.7-13.el9",
+          "arch": "x86_64",
+          "count": 2,
+          "hosts": [
+            {
+              "hostname": "web1",
+              "os": "Rocky Linux 9.4",
+              "collected_at": "2026-12-25T09:14:02Z",
+              "pending_update": "1.5.7-14.el9"
+            },
+            {
+              "hostname": "web2",
+              "os": "Rocky Linux 9.4",
+              "collected_at": "2026-12-23T18:40:11Z",
+              "stale": true
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "no_inventory": [
+    {
+      "hostname": "mac1",
+      "state": "unsupported",
+      "detail": "no rpm or dpkg package manager"
+    },
+    {
+      "hostname": "old1",
+      "state": "not_reported",
+      "detail": "client 1.4.0 does not report packages"
+    }
+  ],
+  "truncated": false
+}</div>
+                <div class="response-item" style="margin-top: 15px;">
+                    <span class="response-code error">400 Bad Request</span>
+                    <span>No query, a bad <code>limit</code>, or a malformed glob such as <code>lib[*</code></span>
+                </div>
+                <div class="response-item">
+                    <span class="response-code notfound">404 Not Found</span>
+                    <span>Group not found</span>
+                </div>
+            </div>
+
+            <div class="section">
+                <div class="section-title">Inventory states</div>
+                <div class="param">
+                    <div class="param-name">current, stale</div>
+                    <div class="param-desc">An inventory is held and searched. <code>stale</code> once it is more than 12 hours old (an offline host, usually); it is still searched, shown with its age</div>
+                </div>
+                <div class="param">
+                    <div class="param-name">unsupported</div>
+                    <div class="param-desc">The host has no rpm or dpkg package manager (Homebrew, NixOS)</div>
+                </div>
+                <div class="param">
+                    <div class="param-name">failed</div>
+                    <div class="param-desc">Listing packages failed and no earlier list is held; <code>detail</code> is the error. A host with an earlier list keeps it in search instead</div>
+                </div>
+                <div class="param">
+                    <div class="param-name">pending</div>
+                    <div class="param-desc">The client reports inventories but none has arrived yet. The client publishes it at its next check, and the server asks for it when the check-in names a hash</div>
+                </div>
+                <div class="param">
+                    <div class="param-name">not_reported</div>
+                    <div class="param-desc">The client is too old to report packages; <code>detail</code> names its version</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="endpoint">
+            <div class="endpoint-header">
+                <span class="method get">GET</span>
+                <span class="path">/api/systems/{hostname}/packages</span>
+            </div>
+            <div class="description">
+                One host's full package list, as last reported, for the Packages section of its page.
+                <code>state</code> and <code>detail</code> are as in <code>no_inventory</code> above;
+                <code>packages</code> is empty when no list is held. <code>inventory_error</code> is the latest
+                listing's error, present even while an older list is still shown, which is then the last one that
+                worked. <code>source</code> is the source package, the package's own name when it has none of its own.
+            </div>
+
+            <div class="section">
+                <div class="section-title">Path Parameters</div>
+                <div class="param">
+                    <div class="param-name">hostname</div>
+                    <div class="param-desc">The hostname of the system (required)</div>
+                </div>
+            </div>
+
+            <div class="section">
+                <div class="section-title">Response</div>
+                <div class="response-item">
+                    <span class="response-code success">200 OK</span>
+                </div>
+                <div class="code-block">{
+  "hostname": "web1",
+  "state": "current",
+  "manager": "rpm",
+  "collected_at": "2026-12-25T09:14:02Z",
+  "packages": [
+    {
+      "name": "bash",
+      "evr": "0:5.2.26-4.el9",
+      "arch": "x86_64",
+      "source": "bash"
+    },
+    {
+      "name": "cronie-anacron",
+      "evr": "0:1.5.7-13.el9",
+      "arch": "x86_64",
+      "source": "cronie"
+    }
+  ]
+}</div>
+                <div class="response-item" style="margin-top: 15px;">
+                    <span class="response-code notfound">404 Not Found</span>
+                    <span>System not found</span>
+                </div>
             </div>
         </div>
 
@@ -1121,7 +1290,8 @@
                     <div class="param-desc">
                         <strong>systems_monitored_total</strong>: Total number of systems being monitored<br>
                         <strong>systems_with_updates_total</strong>: Number of systems with pending updates<br>
-                        <strong>pending_updates_total</strong>: Total number of pending updates across all systems
+                        <strong>pending_updates_total</strong>: Total number of pending updates across all systems<br>
+                        <strong>hosts_by_inventory_state</strong>: Hosts by the state of their package inventory, labelled <code>state</code> (current, stale, unsupported, failed, pending, not_reported)
                     </div>
                 </div>
             </div>

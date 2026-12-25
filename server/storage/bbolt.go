@@ -191,6 +191,12 @@ func (s *BboltStorage) DeleteSystem(hostname string) error {
 			return err
 		}
 
+		// Its inventory goes with it: a deleted host must not keep turning up
+		// in package searches.
+		if err := deleteInventory(tx, hostname); err != nil {
+			return err
+		}
+
 		// Drop the host from every group it was in, in the same transaction.
 		// A deleted host that stayed in its groups would come back as a member
 		// nothing can act on, and would quietly pad the member count on every
