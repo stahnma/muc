@@ -176,3 +176,39 @@ func TestPublisherStopsRetryingWhenTheRetryCannotHelp(t *testing.T) {
 		t.Fatalf("collects=%d, want 2: an oversized inventory must not keep the retry armed", h.collects)
 	}
 }
+
+// A fingerprint change with the same packages (rpm --import, apt-mark hold, a
+// same-version reinstall) re-lists without publishing. It must not restart the
+// floor, or a few such touches would keep the server's copy looking stale
+// while it is current.
+func TestPublisherFloorCountsFromTheLastPublish(t *testing.T) {
+	h, p := newHarness()
+	start := h.now
+	p.refresh("fp1", true, false)
+	h.now = start.Add(5 * time.Hour)
+	p.refresh("fp2", true, false) // same packages: re-listed, not published
+	if h.collects != 2 || h.published != 1 {
+		t.Fatalf("collects=%d published=%d, want 2 and 1", h.collects, h.published)
+	}
+	h.now = start.Add(inventoryFloor)
+	p.refresh("fp2", true, false)
+	if h.published != 2 {
+		t.Fatalf("published=%d at %s since the last publish, want 2", h.published, inventoryFloor)
+	}
+}
+
+// Counting the floor from the last publish must not turn a host whose
+// collection started failing into one that re-runs it on every check.
+func TestPublisherFailingCollectionWaitsOutTheFloorAfterAPublish(t *testing.T) {
+	h, p := newHarness()
+	start := h.now
+	p.refresh("fp1", true, false)
+	h.result = inventory.Result{Status: inventory.StatusFailed, Err: "rpmdb locked"}
+	h.now = start.Add(7 * time.Hour)
+	p.refresh("fp1", true, false)
+	h.now = h.now.Add(5 * time.Minute)
+	p.refresh("fp1", true, false)
+	if h.collects != 2 {
+		t.Fatalf("collects=%d, want 2: a failing collection re-ran on the next check", h.collects)
+	}
+}

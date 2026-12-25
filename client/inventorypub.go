@@ -40,9 +40,13 @@ type inventoryPublisher struct {
 	mu          sync.Mutex
 	attempted   bool
 	lastAttempt time.Time
-	lastFP      string
-	lastStatus  string
-	lastErr     string
+	// lastPublished is when an inventory last left. The floor counts from it
+	// while collection is working, so re-lists that find nothing new do not
+	// push the next publish back.
+	lastPublished time.Time
+	lastFP        string
+	lastStatus    string
+	lastErr       string
 	// publishFailed makes the next check retry a publish that failed on the
 	// wire, and only that: an encode or collection failure clears it. Without
 	// it a host whose first publish failed would report no hash, which the
@@ -69,7 +73,14 @@ func (p *inventoryPublisher) refresh(fp string, haveFP, forced bool) {
 
 	now := p.now()
 	dbChanged := haveFP && fp != p.lastFP
-	due := !p.attempted || p.publishFailed || now.Sub(p.lastAttempt) >= inventoryFloor
+	// After a failed or unsupported collection the floor counts from that
+	// attempt instead, or a host that cannot list its packages would re-run
+	// the query on every check.
+	floorFrom := p.lastPublished
+	if p.lastStatus != inventory.StatusOK || floorFrom.IsZero() {
+		floorFrom = p.lastAttempt
+	}
+	due := !p.attempted || p.publishFailed || now.Sub(floorFrom) >= inventoryFloor
 	if !forced && !due && !dbChanged {
 		return
 	}
@@ -111,7 +122,7 @@ func (p *inventoryPublisher) refresh(fp string, haveFP, forced bool) {
 		return
 	}
 	p.publishFailed = false
-	p.publishedHash, p.publishedAt = inv.Hash, inv.CollectedAt
+	p.publishedHash, p.publishedAt, p.lastPublished = inv.Hash, inv.CollectedAt, now
 	slog.Info("Published package inventory", "packages", len(inv.Packages), "bytes", len(data))
 }
 
