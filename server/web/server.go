@@ -214,7 +214,7 @@ func StartWebServer(store storage.Storage, port string, version string, updater 
 	r.HandleFunc("/api/systems/{hostname}/groups", api.SetSystemGroupsHandler(store)).Methods("PUT")
 
 	// API documentation endpoint
-	r.HandleFunc("/apidoc", apiDocsHandler(version))
+	r.HandleFunc("/apidoc", pageHandler("templates/apidoc.html", version))
 
 	// The operations log, for every host or (with ?host=) for one.
 	r.HandleFunc("/operations", pageHandler("templates/operations.html", version))
@@ -230,18 +230,8 @@ func StartWebServer(store storage.Storage, port string, version string, updater 
 	// report rather than a 404 from here.
 	r.HandleFunc("/hosts/{hostname}", pageHandler("templates/host.html", version))
 
-	// Serve the main page from embedded filesystem
-	r.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		data, err := templateFiles.ReadFile("templates/index.html")
-		if err != nil {
-			slog.Error("Failed to read index.html", "error", err)
-			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
-			return
-		}
-		data = bytes.ReplaceAll(data, []byte("{{VERSION}}"), []byte(version))
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Write(data)
-	})
+	// The dashboard itself.
+	r.HandleFunc("/", pageHandler("templates/index.html", version))
 
 	// WebSocket endpoint
 	r.HandleFunc("/ws", func(w http.ResponseWriter, r *http.Request) {
@@ -357,8 +347,11 @@ func StartWebServer(store storage.Storage, port string, version string, updater 
 	}
 }
 
-// apiDocsHandler serves the API documentation page
 // pageHandler serves one of the embedded pages with its version filled in.
+//
+// Pages are sent uncached, as the static files are: a page is a few KB, and a
+// browser holding one from before an install keeps drawing the old page
+// against the new API until someone hard-reloads.
 func pageHandler(name, version string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		data, err := templateFiles.ReadFile(name)
@@ -369,20 +362,7 @@ func pageHandler(name, version string) http.HandlerFunc {
 		}
 		data = bytes.ReplaceAll(data, []byte("{{VERSION}}"), []byte(version))
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Write(data)
-	}
-}
-
-func apiDocsHandler(version string) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		data, err := templateFiles.ReadFile("templates/apidoc.html")
-		if err != nil {
-			slog.Error("Failed to read apidoc.html", "error", err)
-			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
-			return
-		}
-		data = bytes.ReplaceAll(data, []byte("{{VERSION}}"), []byte(version))
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
 		w.Write(data)
 	}
 }
