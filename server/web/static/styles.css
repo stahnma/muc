@@ -2434,3 +2434,155 @@ button.hw-run {
         min-width: 110px;
     }
 }
+
+/* ------------------------------------------------------------------ */
+/* Packages                                                            */
+/*                                                                     */
+/* One block per package name: its versions as rows, the hosts on each */
+/* folded away behind a count, since "which versions are out there" is  */
+/* usually the question and "which hosts" the follow-up.               */
+/* ------------------------------------------------------------------ */
+
+.pkg-controls {
+    width: calc(100% - 48px);
+    max-width: 1352px;
+    margin: 0 auto 6px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    font-size: 13px;
+}
+
+.pkg-controls input,
+.host-packages-body input {
+    font: inherit;
+    font-family: var(--font-data);
+    font-stretch: 87.5%;
+    padding: 5px 8px;
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+}
+
+.pkg-controls input {
+    width: min(360px, 100%);
+}
+
+.pkg-hint,
+.pkg-no-inventory {
+    width: calc(100% - 48px);
+    max-width: 1352px;
+    margin: 0 auto 16px;
+    font-size: 12px;
+    color: var(--text-muted);
+}
+
+.pkg-hint code,
+.pkg-table code {
+    font-family: var(--font-data);
+    font-stretch: 87.5%;
+}
+
+.pkg-no-inventory {
+    margin-bottom: 32px;
+}
+
+.pkg-block {
+    width: calc(100% - 48px);
+    max-width: 1352px;
+    margin: 0 auto 20px;
+}
+
+.pkg-block h2 {
+    margin: 0 0 6px;
+    font-family: var(--font-data);
+    font-stretch: 87.5%;
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.pkg-source {
+    margin-left: 6px;
+    font-family: var(--font-label);
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--text-muted);
+}
+
+/* The global table rule centres a page-wide table; these sit inside a
+   block or a panel that already has the width. */
+table.pkg-table {
+    width: 100%;
+    margin: 0;
+}
+
+.pkg-table td {
+    vertical-align: top;
+    font-size: 13px;
+}
+
+.pkg-table td:first-child,
+.pkg-table td:nth-child(2) {
+    white-space: nowrap;
+}
+
+.pkg-table summary {
+    cursor: pointer;
+    color: var(--text-secondary);
+}
+
+.pkg-hosts {
+    list-style: none;
+    margin: 6px 0 0;
+    padding: 0;
+}
+
+.pkg-hosts li {
+    padding: 2px 0;
+}
+
+.pkg-hosts a {
+    font-family: var(--font-data);
+    font-stretch: 87.5%;
+    font-weight: 600;
+    color: inherit;
+    text-decoration: none;
+    border-bottom: 1px solid var(--border-strong);
+}
+
+.pkg-hosts a:hover {
+    border-bottom-color: var(--text-primary);
+}
+
+.pkg-os,
+.pkg-stale {
+    margin-left: 6px;
+    font-size: 12px;
+    color: var(--text-muted);
+}
+
+/* The dashboard's colour for "updates waiting": this host's copy is not
+   the newest its repositories offer. */
+.pkg-pending {
+    margin-left: 6px;
+    font-family: var(--font-data);
+    font-stretch: 87.5%;
+    font-size: 12px;
+    color: var(--accent-yellow);
+}
+
+.pkg-stale {
+    font-style: italic;
+    cursor: help;
+}
+
+@media (max-width: 900px) {
+    .pkg-controls,
+    .pkg-hint,
+    .pkg-no-inventory,
+    .pkg-block {
+        width: calc(100% - 32px);
+    }
+}

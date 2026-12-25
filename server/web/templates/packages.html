@@ -17,9 +17,10 @@
     </script>
     <link rel="preload" href="/static/fonts/archivo-wdth.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="/static/fonts/martian-mono-wdth.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="/static/styles.css?v=24">
+    <link rel="stylesheet" href="/static/styles.css?v=25">
     <script src="/static/theme.js" defer></script>
     <script src="/static/sidebar.js?v=1" defer></script>
+    <script src="/static/packages.js?v=1" defer></script>
 </head>
 <body>
     <div class="app-shell">
@@ -40,8 +41,20 @@
                     <button id="theme-toggle-btn" class="theme-toggle" aria-label="Switch theme">☀️</button>
                 </div>
             </header>
-            <!-- Placeholder: the search page itself arrives with the UI work.
-                 Until then the data is at /api/packages?q=<name>. -->
+            <!-- Which hosts have a package, and at which version. Each host sends
+                 its installed packages when its package database changes, and the
+                 server searches the latest list it holds; a host with none is named
+                 at the bottom rather than left out. -->
+            <div class="pkg-controls">
+                <label for="pkg-query" class="hw-controls-label">Package</label>
+                <input id="pkg-query" type="search" autocomplete="off" spellcheck="false"
+                       placeholder="anacron, openssl*, …" autofocus>
+                <span id="pkg-status" class="oplog-status" role="status"></span>
+            </div>
+            <p class="pkg-hint">Matches package and source names. Plain text matches anywhere in a name;
+               <code>*</code> and <code>?</code> match the whole name.</p>
+            <div id="pkg-results"></div>
+            <p id="pkg-no-inventory" class="hw-unmeasured pkg-no-inventory" hidden></p>
             <footer class="floating-footer">
                 <a href="https://github.com/stahnma/muc" target="_blank" rel="noopener noreferrer">GitHub Source</a>
                 <span class="separator">|</span>
