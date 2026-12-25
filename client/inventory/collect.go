@@ -39,6 +39,9 @@ func HostEnv() Env {
 			defer cancel()
 			cmd := exec.CommandContext(ctx, name, args...)
 			cmd.Env = append(os.Environ(), "LC_ALL=C")
+			// The timeout kills rpm, but a child it left holding stdout
+			// would keep Output waiting regardless; this bounds that too.
+			cmd.WaitDelay = 5 * time.Second
 			out, err := cmd.Output()
 			// "exit status 1" alone tells the operator nothing; rpm and
 			// dpkg-query say what went wrong on stderr.

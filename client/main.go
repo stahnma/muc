@@ -509,9 +509,12 @@ func main() {
 			if err := nc.Publish(subject, data); err != nil {
 				return err
 			}
-			// Publish only queues the message. Flushing is what surfaces a
-			// payload the server refused, so the publisher does not record a
-			// hash for an inventory that never arrived.
+			// Publish itself refuses an oversized payload, but otherwise only
+			// buffers. Flushing is what notices a dead or reconnecting
+			// connection, so the publisher does not record a hash for an
+			// inventory still sitting in a buffer. A server-side refusal is
+			// an asynchronous -ERR and not caught here; the server's hash
+			// mismatch then asks again.
 			return nc.FlushTimeout(5 * time.Second)
 		},
 	}

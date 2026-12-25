@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -126,5 +127,52 @@ func TestPublisherUnsupportedHostWaitsOutTheFloor(t *testing.T) {
 	}
 	if r := p.report(); r.Status != inventory.StatusUnsupported || r.Hash != "" {
 		t.Fatalf("report %+v", r)
+	}
+}
+
+// Without a hostname the subject would be "systems.inventory.", addressed to
+// no host, so there is nothing worth running rpm for.
+func TestPublisherDoesNothingWithoutAHostname(t *testing.T) {
+	h, p := newHarness()
+	p.hostname = ""
+	p.refresh("fp1", true, true)
+	p.refresh("fp2", true, false)
+	if h.collects != 0 || h.published != 0 {
+		t.Fatalf("collects=%d published=%d, want 0 and 0", h.collects, h.published)
+	}
+}
+
+// A failed publish is retried every check, but an inventory too big to send
+// or a collection that keeps failing will not come right in five minutes;
+// those wait for the floor or a database change like any other check.
+func TestPublisherStopsRetryingWhenTheRetryCannotHelp(t *testing.T) {
+	h, p := newHarness()
+	h.pubErr = errors.New("nats down")
+	p.refresh("fp1", true, false)
+	h.pubErr = nil
+	h.result = inventory.Result{Status: inventory.StatusFailed, Err: "rpmdb locked"}
+	p.refresh("fp1", true, false) // the retry; collection fails
+	p.refresh("fp1", true, false)
+	if h.collects != 2 {
+		t.Fatalf("collects=%d, want 2: a failed collection must not keep the retry armed", h.collects)
+	}
+
+	h, p = newHarness()
+	h.pubErr = errors.New("nats down")
+	p.refresh("fp1", true, false)
+	h.pubErr = nil
+	big := make([]inventory.Package, 0, 100000)
+	for i := range 100000 {
+		big = append(big, inventory.Package{Name: fmt.Sprintf("pkg-%d-%x", i, i*7919), Epoch: "0",
+			Version: fmt.Sprintf("%d.%d", i, i*31), Release: fmt.Sprintf("%x", i*104729), Arch: "x86_64"})
+	}
+	h.result = inventory.Result{Status: inventory.StatusOK, Manager: "rpm", Packages: big}
+	p.refresh("fp1", true, false) // the retry; too big to encode
+	if r := p.report(); r.Status != inventory.StatusFailed {
+		t.Fatalf("report %+v; want the oversized inventory reported as failed", r)
+	}
+	p.refresh("fp1", true, false)
+	if h.collects != 2 {
+		t.Fatalf("collects=%d, want 2: an oversized inventory must not keep the retry armed", h.collects)
 	}
 }

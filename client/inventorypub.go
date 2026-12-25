@@ -43,9 +43,11 @@ type inventoryPublisher struct {
 	lastFP      string
 	lastStatus  string
 	lastErr     string
-	// publishFailed makes the next check retry. Without it a host whose first
-	// publish failed would report no hash, which the server reads as "nothing
-	// to ask for", and the server would not see an inventory until the floor.
+	// publishFailed makes the next check retry a publish that failed on the
+	// wire, and only that: an encode or collection failure clears it. Without
+	// it a host whose first publish failed would report no hash, which the
+	// server reads as "nothing to ask for", and the server would not see an
+	// inventory until the floor.
 	publishFailed bool
 	// publishedHash is of the last inventory that actually left, not the last
 	// one collected: a server holding a different one then knows to ask.
@@ -56,6 +58,12 @@ type inventoryPublisher struct {
 // refresh collects and publishes if it is due. fp and haveFP are the package
 // database fingerprint the caller just took; forced means the server asked.
 func (p *inventoryPublisher) refresh(fp string, haveFP, forced bool) {
+	// Without a hostname the subject addresses no host, so a listing would
+	// go nowhere useful; main logs the missing hostname once already.
+	if p.hostname == "" {
+		return
+	}
+
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
@@ -70,6 +78,10 @@ func (p *inventoryPublisher) refresh(fp string, haveFP, forced bool) {
 	res := p.collect()
 	p.lastStatus, p.lastErr = res.Status, res.Err
 	if res.Status != inventory.StatusOK {
+		// Nothing was left to publish, so there is no publish to retry; a
+		// failing rpm is not likely to recover in five minutes, and the floor
+		// and the fingerprint decide when to try again.
+		p.publishFailed = false
 		if res.Status == inventory.StatusFailed {
 			slog.Error("Could not list installed packages", "error", res.Err)
 		}
@@ -88,6 +100,7 @@ func (p *inventoryPublisher) refresh(fp string, haveFP, forced bool) {
 	if err != nil {
 		// Too big to send is not going to change on a retry, so this is a
 		// failed collection rather than a failed publish.
+		p.publishFailed = false
 		p.lastStatus, p.lastErr = inventory.StatusFailed, err.Error()
 		slog.Error("Cannot publish the package inventory", "error", err)
 		return
