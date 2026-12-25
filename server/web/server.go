@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"server/api"
+	"server/inventory"
 	"server/metrics"
 	"server/runlog"
 	"server/storage"
@@ -147,7 +148,8 @@ func (m *wsConnectionManager) broadcast(update interface{}) {
 // flag — asking a host to check in is not gated — and is nil only when there is
 // no NATS connection to ask over. runs carries the live output of update runs
 // in flight. benchmarks is the same as checkins: ungated, nil only without NATS.
-func StartWebServer(store storage.Storage, port string, version string, updater api.UpdateRequester, rebooter api.RebootRequester, checkins api.CheckInRequester, benchmarks api.BenchmarkRequester, runs *runlog.Store) {
+// idx is every host's package inventory, which the package search reads.
+func StartWebServer(store storage.Storage, port string, version string, updater api.UpdateRequester, rebooter api.RebootRequester, checkins api.CheckInRequester, benchmarks api.BenchmarkRequester, runs *runlog.Store, idx *inventory.Index) {
 	r := mux.NewRouter()
 	connManager := newWSConnectionManager()
 
@@ -188,6 +190,10 @@ func StartWebServer(store storage.Storage, port string, version string, updater 
 	r.HandleFunc("/api/hardware", api.HardwareHandler(store)).Methods("GET")
 	r.HandleFunc("/api/systems/{hostname}/benchmark", api.BenchmarkHandler(store, benchmarks)).Methods("POST")
 
+	// Package inventories: search across hosts, and one host's full list.
+	r.HandleFunc("/api/packages", api.PackagesHandler(store, idx)).Methods("GET")
+	r.HandleFunc("/api/systems/{hostname}/packages", api.SystemPackagesHandler(store, idx)).Methods("GET")
+
 	// The operations log: what hosts were asked to do and what they said.
 	r.HandleFunc("/api/operations", api.OperationsHandler(store)).Methods("GET")
 	r.HandleFunc("/api/systems/{hostname}/operations", api.SystemOperationsHandler(store)).Methods("GET")
@@ -215,6 +221,9 @@ func StartWebServer(store storage.Storage, port string, version string, updater 
 
 	// Every host's hardware side by side, ranked by what its benchmark measured.
 	r.HandleFunc("/hardware", pageHandler("templates/hardware.html", version))
+
+	// Which hosts have a package installed, and at which versions.
+	r.HandleFunc("/packages", pageHandler("templates/packages.html", version))
 
 	// One host's own page. The page reads the hostname from its path and
 	// draws the host from the API, so an unknown name is the page's to
