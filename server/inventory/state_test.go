@@ -42,3 +42,29 @@ func TestClassify(t *testing.T) {
 		})
 	}
 }
+
+func TestCountStates(t *testing.T) {
+	now := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
+	at := now.Format(time.RFC3339)
+	systems := []models.System{
+		{Hostname: "a"}, {Hostname: "b"},
+		{Hostname: "c", InventoryStatus: "unsupported"},
+		{Hostname: "d", InventoryStatus: "ok", InventoryHash: "x"},
+	}
+	invs := map[string]models.Inventory{
+		"a": {CollectedAt: at},
+		"b": {CollectedAt: at},
+		// Deleted hosts are not counted.
+		"gone": {CollectedAt: at},
+	}
+	got := CountStates(systems, invs, now)
+	want := map[string]int{StateCurrent: 2, StateUnsupported: 1, StatePending: 1}
+	if len(got) != len(want) {
+		t.Fatalf("CountStates = %v, want %v", got, want)
+	}
+	for k, v := range want {
+		if got[k] != v {
+			t.Fatalf("CountStates = %v, want %v", got, want)
+		}
+	}
+}

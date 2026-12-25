@@ -51,3 +51,16 @@ func Classify(sys models.System, inv models.Inventory, have bool, now time.Time)
 		return StateNotReported, "client " + sys.ClientVersion + " does not report packages"
 	}
 }
+
+// CountStates tallies Classify over systems, for the metric. Like Search it
+// counts only hosts in systems, so a deleted host's leftover entry in the
+// index is not counted.
+func CountStates(systems []models.System, invs map[string]models.Inventory, now time.Time) map[string]int {
+	counts := map[string]int{}
+	for _, sys := range systems {
+		inv, have := invs[sys.Hostname]
+		state, _ := Classify(sys, inv, have, now)
+		counts[state]++
+	}
+	return counts
+}

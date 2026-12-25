@@ -160,6 +160,13 @@ func main() {
 
 				metrics.SystemsWithUpdates.Set(float64(systemsWithUpdates))
 				metrics.TotalPendingUpdates.Set(float64(totalUpdates))
+
+				// Reset first so a state nobody is in any more drops out
+				// rather than keeping its last count.
+				metrics.HostsByInventoryState.Reset()
+				for state, n := range inventory.CountStates(systems, idx.Snapshot(), time.Now()) {
+					metrics.HostsByInventoryState.WithLabelValues(state).Set(float64(n))
+				}
 			}
 		}
 	}()
