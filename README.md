@@ -353,10 +353,11 @@ the client does not run it on every check-in. It lists them at startup, after th
 package database changes (the same rpmdb/dpkg fingerprint that triggers an
 update re-check), at least every 6 hours, and when the server asks. A publish
 that fails on the wire is retried at the next check. The check-in itself only
-carries a hash of the list and whether collecting it worked; when the hash
-differs from the copy the server holds, or the server holds none (after losing
-its database, say), the server asks the host for the list, at most once per host
-every 10 minutes.
+carries a hash of the list and whether collecting it worked; when collecting
+worked and the check-in's hash differs from the copy the server holds, or the
+server holds none (after losing its database, say), the server asks the host for
+the list, at most once per host every 10 minutes. A check-in with no hash yet
+prompts no request; the client's own retry covers that.
 
 **NATS subjects.** The list travels gzipped on `systems.inventory.<host>`, apart
 from the check-in, since it is a few hundred KB of JSON where a check-in is a

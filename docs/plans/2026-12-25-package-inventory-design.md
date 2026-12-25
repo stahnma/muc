@@ -41,9 +41,10 @@ dpkg packages are kept when their current state (the second letter of
 held package would hide exactly the hosts that pinned a vulnerable version.
 `rc` (removed, config left) and the half-done states are dropped.
 
-The source is never empty: an rpm with no `%{SOURCERPM}` (gpg-pubkey) and a
-dpkg package whose `${Source}` is blank (it is blank when the source is named
-like the package) both use the package name. dpkg's `${Source}` rather than
+The source is never empty: an rpm with no usable `%{SOURCERPM}` and a dpkg
+package whose `${Source}` is blank (it is blank when the source is named like
+the package) both use the package name. `gpg-pubkey` entries are imported
+signing keys, not software, and are dropped entirely. dpkg's `${Source}` rather than
 `${source:Package}`, which older dpkg releases lack; a trailing `(version)` is
 dropped.
 
@@ -53,9 +54,11 @@ Multilib duplicates (`glibc.i686`, `glibc.x86_64`) are separate records.
 
 ### Client
 
-A new `client/inventory` package collects the list from the package manager
-the update check detected (not from every database present: a Debian host with
-rpm installed has an empty rpmdb). The list is sorted and hashed (sha256).
+A new `client/inventory` package collects the list from the host's own package
+manager, which it detects itself rather than reusing the update check's: dpkg
+when apt and `dpkg-query` are present, otherwise rpm when dnf, yum or zypper is, and
+otherwise none. apt comes first because a Debian host may have rpm installed
+with an empty rpmdb, and rpm alone does not count for the same reason. The list is sorted and hashed (sha256).
 
 The client publishes it as gzipped JSON on `systems.inventory.<host>`:
 
@@ -93,8 +96,10 @@ whole `System` record and pushes it to every browser on every check-in.
   (below), but a stale entry would stop the server asking for the list of a
   host re-added with the same packages, whose stored copy is gone.
 - Inventories are never broadcast over the WebSocket.
-- On check-in, if `inventory_hash` is set and differs from the stored hash, or
-  nothing is stored, the server requests the inventory. At most one request
+- On check-in, if `inventory_status` is `ok` and `inventory_hash` is set and
+  differs from the stored hash, or nothing is stored, the server requests the
+  inventory. A check-in with no hash, or any other status, never prompts a
+  request. At most one request
   per host per 10 minutes.
 - All inventories are held in memory (loaded at startup, replaced on write);
   search is a linear scan. At tens to low hundreds of hosts this is
@@ -138,7 +143,7 @@ still shows the latest error beside the older list.
 
 ### API
 
-`GET /api/packages?q=<query>[&group=<group>]`
+`GET /api/packages?q=<query>[&group=<group>][&limit=<n>]`
 
 ```json
 {
@@ -159,7 +164,8 @@ still shows the latest error beside the older list.
 
 - `group` narrows to an existing host group.
 - `pending_update` comes from the pending-update data the server already has.
-- At most 200 package names; `truncated` says more matched.
+- At most `limit` package names, 200 by default (or when `limit` is 0);
+  `truncated` says more matched. A negative or non-numeric `limit` is a 400.
 - A blank query, or a malformed glob such as `lib[*`, is a 400. A bad pattern
   would otherwise match nothing, which reads as "installed nowhere".
 - Versions are ordered by a simple natural sort, for reading only.
@@ -170,7 +176,7 @@ Both are documented on `/apidoc`.
 
 ### UI
 
-- New `/packages` page, linked in the masthead navigation. Debounced
+- New `/packages` page, linked in the sidebar site navigation. Debounced
   search-as-you-type; the query lives in the URL (`/packages?q=anacron`) so a
   CVE check is a bookmarkable link. Each matching package is a block with a
   table of versions and host counts; a version expands to its hosts, each
