@@ -12,6 +12,7 @@
     const statusEl = document.getElementById('host-packages-status');
     const rowsEl = document.getElementById('host-packages-rows');
     const filterEl = document.getElementById('host-packages-filter');
+    const tableEl = section.querySelector('.host-packages-scroll');
 
     // Each row with the lowered text the filter compares against, built once.
     let rows = [];
@@ -75,6 +76,10 @@
             tr,
             text: `${packages[i].name}\n${packages[i].source || ''}`.toLowerCase(),
         }));
+        // A host with nothing listed gets the reason alone, not a filter
+        // box over an empty table.
+        filterEl.hidden = !packages.length;
+        tableEl.hidden = !packages.length;
         describe(data);
         applyFilter();
     }
