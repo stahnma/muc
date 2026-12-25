@@ -2528,6 +2528,26 @@ table.pkg-table {
     white-space: nowrap;
 }
 
+/* One table per package, so with automatic layout each sizes its columns to
+   its own contents: Arch and Hosts start at a different x in every block, and
+   jump when a host list is opened. Fixed widths line them all up. */
+.pkg-block .pkg-table {
+    table-layout: fixed;
+}
+
+.pkg-block .pkg-table th:nth-child(2) {
+    width: 16%;
+}
+
+.pkg-block .pkg-table th:nth-child(3) {
+    width: 34%;
+}
+
+.pkg-block .pkg-table td:first-child {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
 .pkg-table summary {
     cursor: pointer;
     color: var(--text-secondary);
@@ -2627,6 +2647,30 @@ table.pkg-table {
     max-height: 70vh;
     overflow-y: auto;
     overscroll-behavior: contain;
+}
+
+/* Fixed for the same reason as the Packages page: with automatic layout the
+   columns move each time the filter changes which rows are shown. */
+.host-packages-scroll .pkg-table {
+    table-layout: fixed;
+}
+
+.host-packages-scroll .pkg-table th:nth-child(1) {
+    width: 34%;
+}
+
+.host-packages-scroll .pkg-table th:nth-child(2) {
+    width: 30%;
+}
+
+.host-packages-scroll .pkg-table th:nth-child(3) {
+    width: 12%;
+}
+
+.host-packages-scroll .pkg-table td:first-child,
+.host-packages-scroll .pkg-table td:nth-child(2) {
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
 .host-packages-scroll .pkg-table td {
