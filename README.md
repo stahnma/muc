@@ -12,7 +12,7 @@ This project monitors system updates across multiple machines in your network:
 ## Supported Systems
 
 ### Package Managers
-- **Linux**: apt (Debian/Ubuntu), dnf (Fedora/RHEL), yum (older RHEL/CentOS), nixos-rebuild (NixOS)
+- **Linux**: apt (Debian/Ubuntu), dnf (Fedora/RHEL), yum (older RHEL/CentOS), zypper (openSUSE/SLES), nixos-rebuild (NixOS)
 - **macOS**: Homebrew (brew)
 
 ### Platforms
@@ -333,6 +333,45 @@ timestamps in two places mostly serve to disagree with each other. Instead, when
 the two diverge the host's update badge is flagged with a ⚠, so a badge backed
 by hours-old data is not mistaken for a fresh one.
 
+### Package inventory
+
+Besides what is *pending*, each rpm or dpkg host reports what is *installed*, so
+"which of my hosts have openssl, and at which version?" has an answer. Search it
+on the **Packages** page (`/packages?q=openssl` is a link you can bookmark or
+send), over the API at `GET /api/packages?q=…`, or open the Packages section on
+a host's page for that host's whole list.
+
+**What is collected.** One record per installed package: name, epoch, version,
+release, architecture and source package — from `rpm -qa` on dnf, yum and zypper
+hosts, and `dpkg-query -W` on apt hosts. dpkg packages count while their files
+are on disk (`ii`, and held or marked-for-removal `hi`, `ri`, `pi`); removed
+packages with config left behind (`rc`) do not. Listing changes nothing on the
+host.
+
+**When.** A full listing is a package-database query worth not repeating, so
+the client does not run it on every check-in. It lists them at startup, after the
+package database changes (the same rpmdb/dpkg fingerprint that triggers an
+update re-check), at least every 6 hours, and when the server asks. A publish
+that fails on the wire is retried at the next check. The check-in itself only
+carries a hash of the list and whether collecting it worked; when the hash
+differs from the copy the server holds, or the server holds none (after losing
+its database, say), the server asks the host for the list, at most once per host
+every 10 minutes.
+
+**NATS subjects.** The list travels gzipped on `systems.inventory.<host>`, apart
+from the check-in, since it is a few hundred KB of JSON where a check-in is a
+few. The server asks for it on `systems.commands.inventory.<host>`. A list over
+900 KB gzipped is not sent; the host reports the error instead.
+
+**Hosts without one.** A host the server has no list for is named under "Not
+searched" with the reason, rather than left out — a missing host would read as
+"not installed there". Homebrew and NixOS hosts show as *unsupported*, clients
+from before this feature as *does not report packages*. A host whose latest
+listing failed keeps its last good list in search, shown with its age. Lists more
+than 12 hours old are marked with an "as of" age. Deleting a host deletes its
+list with it. The `hosts_by_inventory_state` gauge on `/metrics` counts hosts in
+each of these states.
+
 ### Reboot detection
 
 The dashboard's reboot flag comes from whatever the host can answer it with, in
@@ -393,6 +432,7 @@ The web dashboard provides:
 - An update button for hosts that have opted in (see [Running updates from the dashboard](#running-updates-from-the-dashboard))
 - Group chips that filter the table, and run check-in, updates or a reboot across a whole group at once — groups you make yourself, plus derived ones like `os:fedora`, `pkg:rpm` and `state:needs-reboot` that the server works out for itself (see [Grouping hosts](#grouping-hosts))
 - An operations log of every update, reboot and check-in asked for, and how each one went (see [Operations log](#operations-log))
+- A Packages page that searches every host's installed packages, and a Packages section on each host's page (see [Package inventory](#package-inventory))
 
 ### Tailnet status
 

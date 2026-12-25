@@ -1,7 +1,8 @@
 # Package inventory: design
 
 Date: 2026-12-25
-Status: approved, not yet implemented
+Status: implemented. This document reflects what was built, including the
+refinements made while planning and implementing it.
 
 ## Goal
 
@@ -32,10 +33,19 @@ One record per installed package, N-E-V-R.A plus source:
 | version | `%{VERSION}`          | upstream part of `${Version}`    |
 | release | `%{RELEASE}`          | part after the last `-`, may be empty |
 | arch    | `%{ARCH}`             | `${Architecture}`                |
-| source  | name parsed from `%{SOURCERPM}` | `${source:Package}`    |
+| source  | name parsed from `%{SOURCERPM}`, else the package name | first word of `${Source}`, else the package name |
 
-dpkg packages are kept only when fully installed (`ii`); `rc` (removed,
-config left) and other states are dropped.
+dpkg packages are kept when their current state (the second letter of
+`${db:Status-Abbrev}`) is installed: `ii`, and also `hi` (held), `ri` and `pi`
+(marked for removal, not yet removed). Their files are on disk, and dropping a
+held package would hide exactly the hosts that pinned a vulnerable version.
+`rc` (removed, config left) and the half-done states are dropped.
+
+The source is never empty: an rpm with no `%{SOURCERPM}` (gpg-pubkey) and a
+dpkg package whose `${Source}` is blank (it is blank when the source is named
+like the package) both use the package name. dpkg's `${Source}` rather than
+`${source:Package}`, which older dpkg releases lack; a trailing `(version)` is
+dropped.
 
 Multilib duplicates (`glibc.i686`, `glibc.x86_64`) are separate records.
 
@@ -54,15 +64,22 @@ The client publishes it as gzipped JSON on `systems.inventory.<host>`:
   rpmdb/dpkg fingerprint (`client/recheck.go`, `client/pkgdb.go`), so `upd`
   runs and hand-run dnf/apt are covered;
 - every 6 hours as a floor;
-- when the server asks on `systems.commands.inventory.<host>`.
+- when the server asks on `systems.commands.inventory.<host>`;
+- on the next check (every five minutes) after a publish that failed on the
+  wire. Until a publish succeeds the client reports no hash, which the server
+  reads as nothing to ask for, so without the retry the server would not see
+  the list until the 6-hour floor. A collection failure or an oversized list
+  is not retried early: neither is likely to come right in five minutes.
 
 ~3,000 packages is ~250 KB of JSON, ~25 KB gzipped. If the gzipped payload
 exceeds 900 KB the client does not send it and reports an error instead.
 
-The check-in (`System`) gains three small fields:
+The check-in (`System`) gains four small fields:
 
 - `inventory_hash`
 - `inventory_collected_at`
+- `inventory_status`: `ok`, `unsupported` or `failed`, so the server never
+  has to parse error text to tell "no package manager" from "rpm broke"
 - `inventory_error` (empty when collection succeeded)
 
 The inventory itself never rides in the check-in: the server rewrites the
@@ -71,7 +88,10 @@ whole `System` record and pushes it to every browser on every check-in.
 ### Server
 
 - New bbolt bucket `inventory`: hostname → `{collected_at, hash, manager,
-  packages[]}`. Deleting a host deletes its inventory in the same transaction.
+  packages[]}`. Deleting a host deletes its inventory in the same transaction,
+  and drops its entry from the in-memory index. Search would skip it anyway
+  (below), but a stale entry would stop the server asking for the list of a
+  host re-added with the same packages, whose stored copy is gone.
 - Inventories are never broadcast over the WebSocket.
 - On check-in, if `inventory_hash` is set and differs from the stored hash, or
   nothing is stored, the server requests the inventory. At most one request
@@ -79,19 +99,33 @@ whole `System` record and pushes it to every browser on every check-in.
 - All inventories are held in memory (loaded at startup, replaced on write);
   search is a linear scan. At tens to low hundreds of hosts this is
   milliseconds. No index until it is needed.
+- Search only considers hosts in the `systems` bucket, so the set of hosts it
+  answers for is the set the dashboard shows, and an inventory left behind by
+  any path is never searched.
 
 ### Hosts without an inventory
 
 A host is listed under "no inventory", never silently omitted, so a missing
-package is never mistaken for "not installed". Reasons:
+package is never mistaken for "not installed". One function classifies every
+host, so the API, the pages and the metric cannot disagree. States:
 
-- client too old (no `inventory_hash`), with its client version;
-- unsupported package manager (brew, NixOS);
-- collection failed (`inventory_error`);
-- not yet received.
+- `current`, `stale`: an inventory is stored, and searched; stale once it is
+  more than 12 hours old (twice the client's floor), shown with an "as of" age.
+- `unsupported`: no rpm or dpkg package manager (brew, NixOS).
+- `failed`: the latest collection failed (`inventory_error`) and nothing is
+  stored.
+- `pending`: the client reports inventories (any `inventory_status` or hash)
+  but none has arrived yet. That includes status `ok` with no hash and nothing
+  stored: the client listed its packages but has not published them
+  successfully, and calling it "does not report packages" would send someone
+  looking for an old client that is not there.
+- `not_reported`: no inventory fields at all, so the client is too old; the
+  detail names its version.
 
-A host whose inventory is old (offline host) keeps its last inventory, shown
-with an "as of" age.
+A stored inventory wins over the check-in's status: a host whose latest
+collection failed keeps its last good inventory in search, shown with its age,
+and appears under "no inventory" only if it has never sent one. The host page
+still shows the latest error beside the older list.
 
 ## Search
 
@@ -117,7 +151,8 @@ with an "as of" age.
                  "collected_at": "...", "pending_update": "1.5.7-14.el9"}]
     }]
   }],
-  "no_inventory": [{"hostname": "mac1", "reason": "unsupported"}],
+  "no_inventory": [{"hostname": "mac1", "state": "unsupported",
+                    "detail": "no rpm or dpkg package manager"}],
   "truncated": false
 }
 ```
@@ -125,6 +160,8 @@ with an "as of" age.
 - `group` narrows to an existing host group.
 - `pending_update` comes from the pending-update data the server already has.
 - At most 200 package names; `truncated` says more matched.
+- A blank query, or a malformed glob such as `lib[*`, is a 400. A bad pattern
+  would otherwise match nothing, which reads as "installed nowhere".
 - Versions are ordered by a simple natural sort, for reading only.
 
 `GET /api/systems/{hostname}/packages` returns one host's full inventory.
@@ -161,7 +198,9 @@ Upgrade clients and servers in any order.
 
 ## Metrics
 
-One gauge on `/metrics`: hosts by inventory state (current, stale, none).
+One gauge on `/metrics`, `hosts_by_inventory_state{state}`, over the six
+states above. Every state is set on every update, zeros included, so no series
+vanishes from a scrape and comes back.
 
 ## Testing
 
