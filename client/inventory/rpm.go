@@ -28,9 +28,15 @@ func parseRPM(out []byte) ([]Package, error) {
 		if epoch == "(none)" || epoch == "" {
 			epoch = "0"
 		}
+		// A package built outside rpmbuild's usual path may record no source
+		// rpm. Fall back to its own name, as dpkg does, so a search by source
+		// still finds it.
+		source := sourceFromSRPM(f[5])
+		if source == "" {
+			source = f[0]
+		}
 		pkgs = append(pkgs, Package{
-			Name: f[0], Epoch: epoch, Version: f[2], Release: f[3], Arch: f[4],
-			Source: sourceFromSRPM(f[5]),
+			Name: f[0], Epoch: epoch, Version: f[2], Release: f[3], Arch: f[4], Source: source,
 		})
 	}
 	return pkgs, nil

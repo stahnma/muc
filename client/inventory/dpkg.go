@@ -22,10 +22,13 @@ func parseDpkg(out []byte) ([]Package, error) {
 		if len(f) != 5 {
 			return nil, fmt.Errorf("dpkg-query output line %d has %d fields, want 5: %q", i+1, len(f), line)
 		}
-		// Only "ii" is installed. "rc" is removed with config left behind,
-		// and the rest are half-done states; listing any of them would answer
-		// "do I have X?" with a yes that is not true.
-		if !strings.HasPrefix(f[0], "ii") {
+		// The second status letter is the package's current state, and only
+		// "i" means its files are on disk. The first is what was asked for,
+		// so "hi" (held) and "ri"/"pi" (marked for removal, not yet removed)
+		// are installed all the same; dropping them would clear exactly the
+		// hosts that pinned a vulnerable version. "rc" is removed with config
+		// left behind, and the rest are half-done states.
+		if len(f[0]) < 2 || f[0][1] != 'i' {
 			continue
 		}
 		source, _, _ := strings.Cut(strings.TrimSpace(f[4]), " ")

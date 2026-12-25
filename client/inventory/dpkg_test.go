@@ -11,6 +11,8 @@ func TestParseDpkg(t *testing.T) {
 		"ii \tlibc6\t2.36-9+deb12u4\ti386\tglibc\n" +
 		"ii \tbsdutils\t1:2.38.1-5+deb12u1\tamd64\tutil-linux (2.38.1-5+deb12u1)\n" +
 		"ii \ttzdata\t2024a\tall\t\n" +
+		"hi \theldback\t2.0-1\tamd64\t\n" +
+		"ri \tgoingaway\t3.0-1\tamd64\t\n" +
 		"rc \toldthing\t1.0-1\tamd64\t\n" +
 		"iU \thalfway\t1.0-1\tamd64\t\n"
 
@@ -24,6 +26,11 @@ func TestParseDpkg(t *testing.T) {
 		{Name: "libc6", Epoch: "0", Version: "2.36", Release: "9+deb12u4", Arch: "i386", Source: "glibc"},
 		{Name: "bsdutils", Epoch: "1", Version: "2.38.1", Release: "5+deb12u1", Arch: "amd64", Source: "util-linux"},
 		{Name: "tzdata", Epoch: "0", Version: "2024a", Release: "", Arch: "all", Source: "tzdata"},
+		// Held, and marked for removal but not yet removed: both are on disk,
+		// and a CVE search that left them out would clear the very hosts
+		// that pinned the vulnerable version.
+		{Name: "heldback", Epoch: "0", Version: "2.0", Release: "1", Arch: "amd64", Source: "heldback"},
+		{Name: "goingaway", Epoch: "0", Version: "3.0", Release: "1", Arch: "amd64", Source: "goingaway"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("parseDpkg:\n got %+v\nwant %+v", got, want)
