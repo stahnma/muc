@@ -76,6 +76,16 @@ type System struct {
 	// run. Like LastUpdateRun it arrives on its own subject and is carried
 	// across check-ins.
 	Benchmark *Benchmark `json:"benchmark,omitempty"`
+	// Inventory* mirror the client's report on its package inventory, which
+	// travels on its own subject because the list is far too big to resend
+	// with every check-in. The hash is of the last inventory the client
+	// actually published, so a server holding a different one knows to ask
+	// for it. Status is ok, unsupported or failed; a client from before
+	// inventories leaves all four empty.
+	InventoryHash        string `json:"inventory_hash,omitempty"`
+	InventoryCollectedAt string `json:"inventory_collected_at,omitempty"`
+	InventoryStatus      string `json:"inventory_status,omitempty"`
+	InventoryError       string `json:"inventory_error,omitempty"`
 }
 
 // Benchmark is one run of the client's CPU benchmark: DEFLATE compression of a
